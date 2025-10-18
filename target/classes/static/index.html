@@ -1,0 +1,114 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Captcha Demo</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; max-width: 600px; margin: auto; }
+    .card { border: 1px solid #ddd; padding: 16px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }
+    img.captcha { display:block; margin: 12px 0; }
+    .small { color:#666; font-size:0.9rem; }
+    button { padding: 8px 12px; font-size: 1rem; }
+    input[type="text"] { padding:8px; width:120px; }
+  </style>
+</head>
+<body>
+  <h2>CAPTCHA Demo</h2>
+  <div class="card">
+    <div>
+      <label><input type="checkbox" id="asImage" checked /> Return as image</label>
+      &nbsp;
+      <label>Difficulty:
+        <select id="difficulty">
+          <option value="L1">L1 (single-digit)</option>
+          <option value="L2">L2 (two-digit)</option>
+          <option value="L3">L3 (algebra)</option>
+        </select>
+      </label>
+      <button id="generateBtn">Generate</button>
+    </div>
+
+    <div id="captchaArea" style="margin-top:16px; display:none;">
+      <div id="questionText" class="small"></div>
+      <img id="captchaImage" class="captcha" alt="captcha image" style="max-width:100%; height:auto; display:none;" />
+      <div style="margin-top:8px;">
+        <input type="text" id="answer" placeholder="Your answer" />
+        <button id="validateBtn">Validate</button>
+      </div>
+      <div id="result" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+<script>
+const generateBtn = document.getElementById('generateBtn');
+const validateBtn = document.getElementById('validateBtn');
+const asImageEl = document.getElementById('asImage');
+const difficultyEl = document.getElementById('difficulty');
+const captchaArea = document.getElementById('captchaArea');
+const captchaImage = document.getElementById('captchaImage');
+const questionText = document.getElementById('questionText');
+const answerInput = document.getElementById('answer');
+const resultDiv = document.getElementById('result');
+
+let currentCaptchaId = null;
+
+generateBtn.addEventListener('click', async () => {
+  resultDiv.textContent = '';
+  questionText.textContent = '';
+  captchaImage.style.display = 'none';
+  captchaArea.style.display = 'none';
+  answerInput.value = '';
+
+  const payload = {
+    asImage: asImageEl.checked,
+    difficulty: difficultyEl.value
+  };
+
+  try {
+    const res = await fetch('/captcha/generate', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error('Generate failed: ' + res.status);
+    const data = await res.json();
+    currentCaptchaId = data.captchaId;
+    if (payload.asImage && data.imageBase64) {
+      // show image
+      captchaImage.src = 'data:image/png;base64,' + data.imageBase64;
+      captchaImage.style.display = '';
+      questionText.textContent = 'Enter the value shown in the image.';
+    } else {
+      questionText.textContent = data.question;
+      captchaImage.style.display = 'none';
+    }
+    captchaArea.style.display = '';
+  } catch (err) {
+    resultDiv.textContent = 'Error: ' + err;
+  }
+});
+
+validateBtn.addEventListener('click', async () => {
+  if (!currentCaptchaId) { resultDiv.textContent = 'Generate a CAPTCHA first.'; return; }
+  const payload = { captchaId: currentCaptchaId, answer: answerInput.value };
+  try {
+    const res = await fetch('/captcha/validate', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      resultDiv.textContent = '✅ ' + data.message;
+    } else {
+      resultDiv.textContent = '❌ ' + (data.message || 'Validation failed');
+    }
+  } catch (err) {
+    resultDiv.textContent = 'Error: ' + err;
+  }
+});
+</script>
+</body>
+</html>
